@@ -203,6 +203,11 @@ class FileManager
      * New folders are created if needed. Old folders are removed if empty.
      * No update of the database is done.
      *
+     * The files are moved all or none: a file already at the destination is a
+     * conflict and nothing is moved, and the files are moved back when a move
+     * fails. A file absent from the source is skipped: no derivative, or file
+     * already moved by an interrupted process.
+     *
      * @param string $currentArchiveFilename Name of the current archive file to
      * move.
      * @param string $newArchiveFilename Name of the new archive file, with
@@ -239,9 +244,9 @@ class FileManager
         $currentBase = $this->getBaseName($currentArchiveFilename);
         $newBase = $this->getBaseName($newArchiveFilename);
 
-        // If any, move derivative files using Omeka API.
-        $derivatives = $this->getDerivatives();
-        foreach ($derivatives as $derivative) {
+        // Check all the files before moving any of them.
+        $moves = [];
+        foreach ($this->getDerivatives() as $derivative) {
             foreach ($derivative['extension'] as $extension) {
                 // Manage the original.
                 if (is_null($extension)) {
@@ -257,15 +262,31 @@ class FileManager
                     $newDerivativeFilename = $newBase . $extension;
                 }
 
-                // Check if the derivative file exists or not to avoid some
-                // errors when moving something without derivatives: here, we
-                // don't know anything of the media.
-                $checkpath = $this->concatWithSeparator($derivative['path'], $currentDerivativeFilename);
-                if (!$this->fileWriter->fileExists($checkpath)) {
+                $source = $this->concatWithSeparator($derivative['path'], $currentDerivativeFilename);
+                if (!$this->fileWriter->fileExists($source)) {
                     continue;
                 }
-                $this->moveFile($currentDerivativeFilename, $newDerivativeFilename, $derivative['path']);
+                $destination = $this->concatWithSeparator($derivative['path'], $newDerivativeFilename);
+                if ($this->fileWriter->fileExists($destination)) {
+                    $message = new PsrMessage(
+                        'Cannot move file "{source}" to "{destination}": the destination exists already, so no file was moved.', // @translate
+                        ['source' => $source, 'destination' => $destination]
+                    );
+                    $this->messenger->addError($message);
+                    $this->logger->err($message);
+                    return false;
+                }
+                $moves[] = [$source, $destination];
             }
+        }
+
+        $moved = [];
+        foreach ($moves as [$source, $destination]) {
+            if (!$this->moveFile($source, $destination)) {
+                $this->moveFilesBack($moved);
+                return false;
+            }
+            $moved[] = [$source, $destination];
         }
 
         // Remove all old empty folders.
@@ -274,6 +295,26 @@ class FileManager
         }
 
         return true;
+    }
+
+    /**
+     * Move back the files moved before a failure, last first.
+     *
+     * @param array $moved List of pairs of source and destination full paths.
+     */
+    protected function moveFilesBack(array $moved): void
+    {
+        foreach (array_reverse($moved) as [$source, $destination]) {
+            if (@$this->fileWriter->rename($destination, $source)) {
+                continue;
+            }
+            $message = new PsrMessage(
+                'Cannot move back file "{destination}" to "{source}": move it manually.', // @translate
+                ['source' => $source, 'destination' => $destination]
+            );
+            $this->messenger->addError($message);
+            $this->logger->err($message);
+        }
     }
 
     /**
@@ -779,44 +820,28 @@ class FileManager
     }
 
     /**
-     * Process the move operation according to admin choice.
+     * Move a file, creating its folder if needed.
      *
-     * @param string $source
-     * @param string $destination
-     * @param string $path
+     * @param string $source Full path of the file to move.
+     * @param string $destination Full path of the destination.
      * @return bool True if success, else set a message error.
      */
-    protected function moveFile($source, $destination, $path = ''): bool
+    protected function moveFile($source, $destination): bool
     {
-        $realSource = $this->concatWithSeparator($path, $source);
-        $realDestination = $this->concatWithSeparator($path, $destination);
-        if ($this->fileWriter->fileExists($realDestination)) {
-            return true;
-        }
-
-        if (!$this->fileWriter->fileExists($realSource)) {
-            $message = new PsrMessage(
-                'Error during move of a file from "{source}" to "{destination}" (local dir: "{dir}"): source does not exist.', // @translate
-                ['source' => $source, 'destination' => $destination, 'dir' => $path]
-            );
-            $this->messenger->addError($message);
-            $this->logger->err($message);
-            return false;
-        }
-
         try {
-            $result = $this->createFolder(dirname($realDestination));
-            $result = $this->fileWriter->rename($realSource, $realDestination);
+            $result = $this->createFolder(dirname($destination))
+                && $this->fileWriter->rename($source, $destination);
         } catch (\Throwable $e) {
+            $result = false;
+        }
+        if (!$result) {
             $message = new PsrMessage(
-                'Error during move of a file from "{source}" to "{destination}" (local dir: "{dir}").', // @translate
-                ['source' => $source, 'destination' => $destination, 'dir' => $path]
+                'Error during move of a file from "{source}" to "{destination}".', // @translate
+                ['source' => $source, 'destination' => $destination]
             );
             $this->messenger->addError($message);
             $this->logger->err($message);
-            return false;
         }
-
         return $result;
     }
 }
