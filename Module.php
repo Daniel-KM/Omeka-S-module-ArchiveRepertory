@@ -231,6 +231,13 @@ class Module extends AbstractModule
         $extension = $media->getExtension();
         $newFilename = $extension ? $newStorageId . '.' . $extension : $newStorageId;
 
+        // The time limit should not stop the process between the move of the
+        // files and the update of the database, so it restarts for each media.
+        $timeLimit = (int) ini_get('max_execution_time');
+        if ($timeLimit > 0 && function_exists('set_time_limit')) {
+            @set_time_limit(max($timeLimit, 60));
+        }
+
         // The files are moved all or none, so the database is updated only
         // when all of them are moved.
         if (!$fileManager->moveFilesInArchiveFolders($media->getFilename(), $newFilename)) {
