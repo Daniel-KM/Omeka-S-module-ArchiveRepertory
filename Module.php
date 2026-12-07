@@ -79,6 +79,21 @@ class Module extends AbstractModule
 
     const NAMESPACE = __NAMESPACE__;
 
+    /**
+     * Seconds kept before the end of the request to move the files of a media.
+     */
+    const TIME_MARGIN = 15;
+
+    /**
+     * Seconds of a web request when php has no limit.
+     */
+    const TIME_LIMIT_WITHOUT_PHP_LIMIT = 120;
+
+    /**
+     * @var bool
+     */
+    protected $isMoveStopped = false;
+
     protected function preInstall(): void
     {
         $services = $this->getServiceLocator();
@@ -210,6 +225,10 @@ class Module extends AbstractModule
             return;
         }
 
+        if (!$this->hasTimeToMoveFiles()) {
+            return;
+        }
+
         // The original file may be absent from the local storage for a
         // legitimate reason (remote store, media without a local original,
         // storage still in progress): warn and log, but do not move it.
@@ -231,13 +250,6 @@ class Module extends AbstractModule
         $extension = $media->getExtension();
         $newFilename = $extension ? $newStorageId . '.' . $extension : $newStorageId;
 
-        // The time limit should not stop the process between the move of the
-        // files and the update of the database, so it restarts for each media.
-        $timeLimit = (int) ini_get('max_execution_time');
-        if ($timeLimit > 0 && function_exists('set_time_limit')) {
-            @set_time_limit(max($timeLimit, 60));
-        }
-
         // The files are moved all or none, so the database is updated only
         // when all of them are moved.
         if (!$fileManager->moveFilesInArchiveFolders($media->getFilename(), $newFilename)) {
@@ -250,6 +262,40 @@ class Module extends AbstractModule
         }
 
         $this->updateStorageId($media, $newStorageId);
+    }
+
+    /**
+     * Check if there is time to move the files of a media before the end of
+     * the request.
+     *
+     * A request stopped between the move of the files and the update of the
+     * database would break the media, so the files are moved only while some
+     * time remains, and the next save moves the other ones. Without limit of
+     * php, a web request may be stopped by the server (php-fpm, proxy, host).
+     */
+    protected function hasTimeToMoveFiles(): bool
+    {
+        $timeLimit = (int) ini_get('max_execution_time');
+        if (!$timeLimit) {
+            if (PHP_SAPI === 'cli') {
+                return true;
+            }
+            $timeLimit = self::TIME_LIMIT_WITHOUT_PHP_LIMIT;
+        }
+        $start = (float) ($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true));
+        if (microtime(true) < $start + max($timeLimit - self::TIME_MARGIN, 5)) {
+            return true;
+        }
+        if (!$this->isMoveStopped) {
+            $this->isMoveStopped = true;
+            $message = new PsrMessage(
+                'Not enough time to move all the files: the other ones will be moved on next save.' // @translate
+            );
+            $services = $this->getServiceLocator();
+            $services->get('ControllerPluginManager')->get('messenger')->addWarning($message);
+            $services->get('Omeka\Logger')->warn($message);
+        }
+        return false;
     }
 
     /**
