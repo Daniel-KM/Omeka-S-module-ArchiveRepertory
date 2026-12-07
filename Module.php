@@ -243,12 +243,16 @@ class Module extends AbstractModule
             return;
         }
 
-        // Update file in Omeka database immediately for each file.
-        // Because this is not a file hook, the file is not automatically saved,
-        // so persist and flush are required now.
+        // Update the database immediately, like the files. A flush by media
+        // would compute the changes of all the loaded entities each time, so
+        // too long for an item with many media.
+        $entityManager->getConnection()->executeStatement(
+            'UPDATE `media` SET `storage_id` = ? WHERE `id` = ?',
+            [$newStorageId, $media->getId()]
+        );
         $media->setStorageId($newStorageId);
-        $entityManager->persist($media);
-        $entityManager->flush();
+        $entityManager->getUnitOfWork()
+            ->setOriginalEntityProperty(spl_object_id($media), 'storageId', $newStorageId);
     }
 
     /**
