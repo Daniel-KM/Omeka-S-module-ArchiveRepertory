@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-08-31 00:00+0000\n"
-"PO-Revision-Date: 2026-08-31 00:00+0000\n"
+"POT-Creation-Date: 2026-12-07 00:00+0000\n"
+"PO-Revision-Date: 2026-12-07 00:00+0000\n"
 "Last-Translator: Daniel Berthereau <Daniel.fr@Berthereau.net>\n"
 "Language-Team: \n"
 "Language: fr\n"
@@ -17,7 +17,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: Poedit 3.6\n"
 
-#: data/scripts/upgrade.php:31 Module.php:89
+#: data/scripts/upgrade.php:31 Module.php:103
 #, php-format
 msgid "The module %1$s should be upgraded to version %2$s or later."
 msgstr "Le module %1$s doit être mis à niveau à la version %2$s ou supérieure."
@@ -66,7 +66,7 @@ msgid ""
 "inside the same folder."
 msgstr ""
 "Néanmoins, quand un contenu est mis à jour, les fichiers attachés suivent "
-"les paramètres en cours et tous les fichiers d’'un contenu sont déplacés et "
+"les paramètres en cours et tous les fichiers d’un contenu sont déplacés et "
 "restent ensemble dans le même dossier."
 
 #: view/archive-repertory/module/config.phtml:23
@@ -215,7 +215,21 @@ msgstr "Fichiers"
 msgid "The process is now working with background processes."
 msgstr "Le process fonctionne désormais également en arrière-plan."
 
-#: Module.php:224
+#: Module.php:277
+msgid ""
+"The files of item #{item_id} are being moved by another process, so they are "
+"not moved now."
+msgstr ""
+"Les fichiers du contenu #{item_id} sont en cours de déplacement par un autre "
+"traitement : ils ne sont donc pas déplacés maintenant."
+
+#: Module.php:309
+msgid "The files of {count} media are moved in background (job #{job_id})."
+msgstr ""
+"Les fichiers de {count} médias sont déplacés en arrière-plan (tâche "
+"#{job_id})."
+
+#: Module.php:372
 msgid ""
 "The original file is not in the local storage, so it is not moved: "
 "{filepath}."
@@ -223,9 +237,29 @@ msgstr ""
 "Le fichier original ne se trouve pas dans le dossier local et n’a donc pas "
 "été déplacé : {filepath}."
 
-#: Module.php:239
+#: Module.php:387
 msgid "Cannot move files inside archive directory."
 msgstr "Impossible de déplacer les fichiers dans l’arborescence."
+
+#: Module.php:439
+msgid ""
+"The file of media #{media_id} was moved to \"{filename}\" by an interrupted "
+"process: the database was updated."
+msgstr ""
+"Le fichier du média #{media_id} avait été déplacé vers « {filename} » par un "
+"traitement interrompu : la base a été mise à jour."
+
+#: src/Job/MoveItemFiles.php:20
+msgid ""
+"The files of item #{item_id} are moved by another process: save it later to "
+"move its files."
+msgstr ""
+"Les fichiers du contenu #{item_id} sont déplacés par un autre traitement : "
+"l’enregistrer plus tard pour déplacer ses fichiers."
+
+#: src/Job/MoveItemFiles.php:27
+msgid "The files of {count} media of item #{item_id} were moved."
+msgstr "Les fichiers de {count} médias du contenu #{item_id} ont été déplacés."
 
 #: src/Form/ConfigForm.php:25
 msgid "Item set folder"
@@ -289,7 +323,22 @@ msgstr ""
 "Cette option est déconseillé, car elle moins sécurisée et non directement "
 "lisible dans les urls."
 
-#: src/Form/ConfigForm.php:139
+#: src/Form/ConfigForm.php:98
+msgid "Number of media to move from which files are moved in background"
+msgstr ""
+"Nombre de médias à déplacer à partir duquel les fichiers sont déplacés en "
+"arrière-plan"
+
+#: src/Form/ConfigForm.php:99
+msgid ""
+"The save of an item is quicker when many files are moved by a background "
+"job. Set 0 to move them during the save, until the time limit."
+msgstr ""
+"L’enregistrement d’un contenu est plus rapide quand de nombreux fichiers "
+"sont déplacés par une tâche en arrière-plan. Indiquer 0 pour les déplacer "
+"pendant l’enregistrement, dans la limite du temps disponible."
+
+#: src/Form/ConfigForm.php:155
 msgid ""
 "Depending on your server and your needs, to avoid some potential issues, you "
 "can choose or not to rename every folder to its Ascii equivalent (or only "
@@ -302,7 +351,7 @@ msgstr ""
 "noms sont nettoyés : « / », « \\ », « | » et les autres caractères spéciaux "
 "sont supprimés."
 
-#: src/Form/ConfigForm.php:144
+#: src/Form/ConfigForm.php:160
 msgid ""
 "Keep name as it (not recommended because your server is not fully compatible "
 "with Unicode)"
@@ -310,23 +359,23 @@ msgstr ""
 "Conserver le nom tel quel (non recommandé, car votre serveur n’est pas "
 "complètement compatible avec Unicode)"
 
-#: src/Form/ConfigForm.php:145
+#: src/Form/ConfigForm.php:161
 msgid "Keep name as it"
 msgstr "Conserver le nom tel quel"
 
-#: src/Form/ConfigForm.php:146
+#: src/Form/ConfigForm.php:162
 msgid "Convert spaces to underscores"
 msgstr "Convertir les espaces en tirets bas"
 
-#: src/Form/ConfigForm.php:147
+#: src/Form/ConfigForm.php:163
 msgid "Convert first letter only"
 msgstr "Convertir la première lettre seulement"
 
-#: src/Form/ConfigForm.php:148
+#: src/Form/ConfigForm.php:164
 msgid "Convert first letter and spaces"
 msgstr "Convertir la première lettre et les espaces"
 
-#: src/Form/ConfigForm.php:150
+#: src/Form/ConfigForm.php:166
 msgid ""
 "Full conversion to Ascii (recommended because your server is not fully "
 "compatible with Unicode)"
@@ -334,11 +383,11 @@ msgstr ""
 "Conversion complète en Ascii (recommandé, car votre serveur n’est pas "
 "complètement compatible avec Unicode)"
 
-#: src/Form/ConfigForm.php:151
+#: src/Form/ConfigForm.php:167
 msgid "Full conversion to Ascii"
 msgstr "Conversion complète en Ascii"
 
-#: src/File/FileManager.php:152
+#: src/File/FileManager.php:135
 msgid ""
 "Cannot move file \"{file}\" inside archive directory (\"{dir}\"): filepath "
 "longer than 190 characters."
@@ -346,7 +395,7 @@ msgstr ""
 "Impossible de déplacer le fichier « {file} » dans l’arborescence "
 "(« {dir} ») : le nom de fichier a plus de 190 caractères."
 
-#: src/File/FileManager.php:156
+#: src/File/FileManager.php:139
 msgid ""
 "Cannot move file \"{file}\" inside archive directory: filepath longer than "
 "190 characters."
@@ -354,7 +403,7 @@ msgstr ""
 "Impossible de déplacer le fichier « {file} » dans l’arborescence : le nom de "
 "fichier a plus de 190 caractères."
 
-#: src/File/FileManager.php:175
+#: src/File/FileManager.php:158
 msgid ""
 "Cannot move file \"{file}\" inside archive directory: a part of the filepath "
 "is longer than 255 bytes, the limit of the file system."
@@ -363,45 +412,49 @@ msgstr ""
 "partie du nom de chemin fait plus de 255 octets, limite du système de "
 "fichiers."
 
-#: src/File/FileManager.php:219
+#: src/File/FileManager.php:267
 msgid "Cannot move file inside archive directory: no filename."
 msgstr ""
 "Impossible de déplacer le fichier dans l’arborescence : pas de nom de "
 "fichier."
 
-#: src/File/FileManager.php:453
+#: src/File/FileManager.php:315
+msgid ""
+"Cannot move file \"{source}\" to \"{destination}\": the destination exists "
+"already, so no file was moved."
+msgstr ""
+"Impossible de déplacer le fichier « {source} » vers « {destination} » : la "
+"destination existe déjà, aucun fichier n’a donc été déplacé."
+
+#: src/File/FileManager.php:355
+msgid ""
+"Cannot move back file \"{destination}\" to \"{source}\": move it manually."
+msgstr ""
+"Impossible de remettre le fichier « {destination} » à « {source} » : le "
+"déplacer manuellement."
+
+#: src/File/FileManager.php:545
 msgid "Unallowed resource type \"{resource_name}\"."
 msgstr "Type de ressource interdit « {resource_name} »."
 
-#: src/File/FileManager.php:760
+#: src/File/FileManager.php:852
 msgid "Error directory non writeable: \"{dir}\"."
 msgstr "Erreur dossier fermé en écriture : « {dir} »."
 
-#: src/File/FileManager.php:765
+#: src/File/FileManager.php:857
 msgid "Failed to create folder \"{dir}\": a file with the same name exists…"
 msgstr ""
 "Impossible de créer le dossier \"{dir}\" : un fichier existe avec le même "
 "nom…"
 
-#: src/File/FileManager.php:772
+#: src/File/FileManager.php:864
 msgid "Error making directory: \"{dir}\"."
 msgstr "Erreur lors de la création du dossier : « {dir} »."
 
-#: src/File/FileManager.php:799
-msgid ""
-"Error during move of a file from \"{source}\" to \"{destination}\" (local "
-"dir: \"{dir}\"): source does not exist."
+#: src/File/FileManager.php:890
+msgid "Error during move of a file from \"{source}\" to \"{destination}\"."
 msgstr ""
-"Erreur lors du déplacement d’un fichier de « {source} » à « {destination} » "
-"(dossier local : « {dir} ») : la source n’existe pas."
-
-#: src/File/FileManager.php:812
-msgid ""
-"Error during move of a file from \"{source}\" to \"{destination}\" (local "
-"dir: \"{dir}\")."
-msgstr ""
-"Erreur lors du déplacement d’un fichier de « {source} » à « {destination} » "
-"(dossier local : « {dir} »)."
+"Erreur lors du déplacement d’un fichier de « {source} » à « {destination} »."
 
 #: src/Service/FileManagerFactory.php:17
 msgid "Missing thumbnails configuration"
@@ -410,70 +463,3 @@ msgstr "Configuration des vignettes manquantes"
 #: src/Service/FileManagerFactory.php:21
 msgid "Missing Archive Repertory ingesters configuration"
 msgstr "Configuration des ingéreurs manquante"
-
-#~ msgid ""
-#~ "The module {module} should be upgraded to version {version} or later."
-#~ msgstr ""
-#~ "Le module {module} doit être mis à niveau à la version {version} ou "
-#~ "supérieure."
-
-#~ msgid ""
-#~ "This file is not present in the original directory: {filepath}. There was "
-#~ "an undetected error before storage, probably during the convert process."
-#~ msgstr ""
-#~ "Le fichier n’ est pas présent dans le dossier original : {filepath}. Une "
-#~ "erreur inconnue est survenue avant l’enregistrement, probablement durant "
-#~ "la conversion."
-
-#~ msgid "This file is not present in the original directory : "
-#~ msgstr "Le fichier n’ est pas présent dans le dossier original : "
-
-#~ msgid "Let empty to use simply the first one."
-#~ msgstr "Laisser vide pour utiliser le premier."
-
-#~ msgid ""
-#~ "In all cases, names are sanitized: \"/\", \"\\\", \"|\" and other special "
-#~ "characters are removed."
-#~ msgstr ""
-#~ "Dans tous les cas, les noms sont nettoyés : \"/\", \"\\\", \"|\" et les "
-#~ "autres caractères spéciaux sont supprimés."
-
-#~ msgid ""
-#~ "(recommended because your server is not fully compatible with Unicode)"
-#~ msgstr ""
-#~ "(recommandé car votre serveur n’est pas complètement compatible avec "
-#~ "Unicode)"
-
-#, php-format
-#~ msgid "This module requires the module \"%s\"."
-#~ msgstr "Ce module requiert le module \"%s\"."
-
-#, php-format
-#~ msgid "This module requires modules \"%s\"."
-#~ msgstr "Ce module requiert les modules \"%s\"."
-
-#~ msgid "This module has resources that cannot be installed."
-#~ msgstr "Ce module a des ressources qui ne peuvent pas être installées."
-
-#~ msgid ""
-#~ "This module cannot install its tables, because they exist already. Try to "
-#~ "remove them first."
-#~ msgstr ""
-#~ "Ce module ne peut pas installer ses tables car elles existent déjà. "
-#~ "Essayez de les supprimer manuellement."
-
-#, php-format
-#~ msgid "The module removed tables \"%s\" from a previous broken install."
-#~ msgstr ""
-#~ "Le module a supprimé les tables \"%s\" depuis une installation échouée."
-
-#, php-format
-#~ msgid ""
-#~ "The module \"%s\" was automatically deactivated because the dependencies "
-#~ "are unavailable."
-#~ msgstr ""
-#~ "Le module \"%s\" a été automatiquement désactivé car ses dépendances ne "
-#~ "sont plus disponibles."
-
-#~ msgid "Item Sets"
-#~ msgstr "Collections"

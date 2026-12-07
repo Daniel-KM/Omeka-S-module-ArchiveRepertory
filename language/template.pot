@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-08-31 00:00+0000\n"
+"POT-Creation-Date: 2026-12-07 00:00+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,7 +17,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: data/scripts/upgrade.php:31 Module.php:89
+#: data/scripts/upgrade.php:31 Module.php:103
 #, php-format
 msgid "The module %1$s should be upgraded to version %2$s or later."
 msgstr ""
@@ -167,14 +167,40 @@ msgstr ""
 msgid "The process is now working with background processes."
 msgstr ""
 
-#: Module.php:224
+#: Module.php:277
+msgid ""
+"The files of item #{item_id} are being moved by another process, so they are "
+"not moved now."
+msgstr ""
+
+#: Module.php:309
+msgid "The files of {count} media are moved in background (job #{job_id})."
+msgstr ""
+
+#: Module.php:372
 msgid ""
 "The original file is not in the local storage, so it is not moved: "
 "{filepath}."
 msgstr ""
 
-#: Module.php:239
+#: Module.php:387
 msgid "Cannot move files inside archive directory."
+msgstr ""
+
+#: Module.php:439
+msgid ""
+"The file of media #{media_id} was moved to \"{filename}\" by an interrupted "
+"process: the database was updated."
+msgstr ""
+
+#: src/Job/MoveItemFiles.php:20
+msgid ""
+"The files of item #{item_id} are moved by another process: save it later to "
+"move its files."
+msgstr ""
+
+#: src/Job/MoveItemFiles.php:27
+msgid "The files of {count} media of item #{item_id} were moved."
 msgstr ""
 
 #: src/Form/ConfigForm.php:25
@@ -234,7 +260,17 @@ msgid ""
 "compliant."
 msgstr ""
 
-#: src/Form/ConfigForm.php:139
+#: src/Form/ConfigForm.php:98
+msgid "Number of media to move from which files are moved in background"
+msgstr ""
+
+#: src/Form/ConfigForm.php:99
+msgid ""
+"The save of an item is quicker when many files are moved by a background "
+"job. Set 0 to move them during the save, until the time limit."
+msgstr ""
+
+#: src/Form/ConfigForm.php:155
 msgid ""
 "Depending on your server and your needs, to avoid some potential issues, you "
 "can choose or not to rename every folder to its Ascii equivalent (or only "
@@ -242,86 +278,89 @@ msgid ""
 "and other special characters are removed."
 msgstr ""
 
-#: src/Form/ConfigForm.php:144
+#: src/Form/ConfigForm.php:160
 msgid ""
 "Keep name as it (not recommended because your server is not fully compatible "
 "with Unicode)"
 msgstr ""
 
-#: src/Form/ConfigForm.php:145
+#: src/Form/ConfigForm.php:161
 msgid "Keep name as it"
 msgstr ""
 
-#: src/Form/ConfigForm.php:146
+#: src/Form/ConfigForm.php:162
 msgid "Convert spaces to underscores"
 msgstr ""
 
-#: src/Form/ConfigForm.php:147
+#: src/Form/ConfigForm.php:163
 msgid "Convert first letter only"
 msgstr ""
 
-#: src/Form/ConfigForm.php:148
+#: src/Form/ConfigForm.php:164
 msgid "Convert first letter and spaces"
 msgstr ""
 
-#: src/Form/ConfigForm.php:150
+#: src/Form/ConfigForm.php:166
 msgid ""
 "Full conversion to Ascii (recommended because your server is not fully "
 "compatible with Unicode)"
 msgstr ""
 
-#: src/Form/ConfigForm.php:151
+#: src/Form/ConfigForm.php:167
 msgid "Full conversion to Ascii"
 msgstr ""
 
-#: src/File/FileManager.php:152
+#: src/File/FileManager.php:135
 msgid ""
 "Cannot move file \"{file}\" inside archive directory (\"{dir}\"): filepath "
 "longer than 190 characters."
 msgstr ""
 
-#: src/File/FileManager.php:156
+#: src/File/FileManager.php:139
 msgid ""
 "Cannot move file \"{file}\" inside archive directory: filepath longer than "
 "190 characters."
 msgstr ""
 
-#: src/File/FileManager.php:175
+#: src/File/FileManager.php:158
 msgid ""
 "Cannot move file \"{file}\" inside archive directory: a part of the filepath "
 "is longer than 255 bytes, the limit of the file system."
 msgstr ""
 
-#: src/File/FileManager.php:219
+#: src/File/FileManager.php:267
 msgid "Cannot move file inside archive directory: no filename."
 msgstr ""
 
-#: src/File/FileManager.php:453
+#: src/File/FileManager.php:315
+msgid ""
+"Cannot move file \"{source}\" to \"{destination}\": the destination exists "
+"already, so no file was moved."
+msgstr ""
+
+#: src/File/FileManager.php:355
+msgid ""
+"Cannot move back file \"{destination}\" to \"{source}\": move it manually."
+msgstr ""
+
+#: src/File/FileManager.php:545
 msgid "Unallowed resource type \"{resource_name}\"."
 msgstr ""
 
-#: src/File/FileManager.php:760
+#: src/File/FileManager.php:852
 msgid "Error directory non writeable: \"{dir}\"."
 msgstr ""
 
-#: src/File/FileManager.php:765
+#: src/File/FileManager.php:857
 msgid "Failed to create folder \"{dir}\": a file with the same name exists…"
 msgstr ""
 
-#: src/File/FileManager.php:772
+#: src/File/FileManager.php:864
 msgid "Error making directory: \"{dir}\"."
 msgstr ""
 
-#: src/File/FileManager.php:799
-msgid ""
-"Error during move of a file from \"{source}\" to \"{destination}\" (local "
-"dir: \"{dir}\"): source does not exist."
-msgstr ""
-
-#: src/File/FileManager.php:812
-msgid ""
-"Error during move of a file from \"{source}\" to \"{destination}\" (local "
-"dir: \"{dir}\")."
+#: src/File/FileManager.php:890
+msgid "Error during move of a file from \"{source}\" to \"{destination}\"."
 msgstr ""
 
 #: src/Service/FileManagerFactory.php:17
