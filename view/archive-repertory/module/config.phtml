@@ -96,7 +96,7 @@ $form->prepare();
 <script type="text/javascript">
 (function($) {
     var itemSetPrefixConvertWrapper = $("#item-set-prefix-convert-wrapper");
-    jQuery(document).ready(function () {
+    jQuery(function () {
         $('#archiverepertory_item_set_folder').on('click', function() {
             if (this.value === '' || this.value === 'id') {
                 itemSetPrefixConvertWrapper.hide();
@@ -107,7 +107,7 @@ $form->prepare();
     });
 
     var itemPrefixConvertWrapper = $("#item-prefix-convert-wrapper");
-    jQuery(document).ready(function () {
+    jQuery(function () {
         $('#archiverepertory_item_folder').on('click', function() {
             if (this.value === '' || this.value === 'id') {
                 itemPrefixConvertWrapper.hide();
