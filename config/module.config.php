@@ -34,6 +34,15 @@ return [
             ],
         ],
     ],
+    // Used only when the module JobQueue is installed.
+    'jobqueue' => [
+        'jobs' => [
+            Job\MoveItemFiles::class => [
+                'group' => 'default',
+                'resume' => 10,
+            ],
+        ],
+    ],
     'archiverepertory' => [
         // Ingesters that modify the storage id and location of files.
         // Other modules can add their own ingesters.
