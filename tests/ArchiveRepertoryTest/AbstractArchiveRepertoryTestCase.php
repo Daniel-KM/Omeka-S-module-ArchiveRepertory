@@ -86,6 +86,12 @@ abstract class AbstractArchiveRepertoryTestCase extends AbstractHttpControllerTe
 
     public function tearDown(): void
     {
+        if (MockDispatchStrategy::$jobIds) {
+            $this->getApplication()->getServiceManager()->get('Omeka\Connection')->executeStatement(
+                'DELETE FROM `job` WHERE `id` IN (' . implode(',', MockDispatchStrategy::$jobIds) . ')'
+            );
+            MockDispatchStrategy::$jobIds = [];
+        }
         foreach ($this->createdItemIds as $id) {
             try {
                 $this->api()->delete('items', $id);
@@ -136,6 +142,7 @@ abstract class AbstractArchiveRepertoryTestCase extends AbstractHttpControllerTe
         $services->setFactory('Omeka\File\Store\Local', MockLocalStoreFactory::class);
         $services->setFactory('Omeka\File\TempFileFactory', MockTempFileFactoryFactory::class);
         $services->setFactory('ArchiveRepertory\FileManager', MockFileManagerFactory::class);
+        $services->setService('Omeka\Job\DispatchStrategy', new MockDispatchStrategy());
         $services->setAllowOverride(false);
 
         $uploader = $services->get('Omeka\File\Uploader');
@@ -212,6 +219,7 @@ abstract class AbstractArchiveRepertoryTestCase extends AbstractHttpControllerTe
         $settings->set('archiverepertory_item_convert', 'keep');
         $settings->set('archiverepertory_media_convert', 'keep');
         $settings->set('archiverepertory_keep_parenthesis', false);
+        $settings->set('archiverepertory_background_threshold', 50);
     }
 
     /**
