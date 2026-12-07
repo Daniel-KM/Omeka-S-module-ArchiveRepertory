@@ -58,11 +58,13 @@ if (!defined('COMMON_PSR4_FALLBACK')) {
 }
 
 use ArchiveRepertory\Form\ConfigForm;
+use ArchiveRepertory\Job\MoveItemFiles;
 use Common\Stdlib\PsrMessage;
 use Common\TraitModule;
 use Laminas\EventManager\Event;
 use Laminas\EventManager\SharedEventManagerInterface;
 use Laminas\View\Renderer\PhpRenderer;
+use Omeka\Entity\Item;
 use Omeka\Entity\Media;
 use Omeka\Module\AbstractModule;
 
@@ -80,19 +82,16 @@ class Module extends AbstractModule
     const NAMESPACE = __NAMESPACE__;
 
     /**
-     * Seconds kept before the end of the request to move the files of a media.
+     * Number of media to move from which the files are moved in background.
      */
-    const TIME_MARGIN = 15;
+    const BACKGROUND_THRESHOLD = 50;
 
     /**
-     * Seconds of a web request when php has no limit.
+     * Seconds a job waits for the end of a save that moves the same files.
      */
-    const TIME_LIMIT_WITHOUT_PHP_LIMIT = 120;
+    const JOB_LOCK_TIMEOUT = 600;
 
-    /**
-     * @var bool
-     */
-    protected $isMoveStopped = false;
+    const LOCK_PREFIX = 'archiverepertory_item_';
 
     protected function preInstall(): void
     {
@@ -177,10 +176,141 @@ class Module extends AbstractModule
             return;
         }
 
-        $item = $event->getParam('response')->getContent();
-        foreach ($item->getMedia() as $media) {
-            $this->afterSaveMedia($media);
+        $this->moveItemFiles($event->getParam('response')->getContent());
+    }
+
+    /**
+     * Move the files of the media of an item in a background job.
+     *
+     * The item is loaded once the lock is acquired, so its storage ids are the
+     * ones of the database.
+     *
+     * @return int|null The number of media whose files were moved, or null
+     * when another process moves the files of the item.
+     */
+    public function moveItemFilesInJob(int $itemId): ?int
+    {
+        if (!$this->lockItem($itemId, self::JOB_LOCK_TIMEOUT)) {
+            return null;
         }
+        try {
+            $item = $this->getServiceLocator()->get('Omeka\EntityManager')->find(Item::class, $itemId);
+            return $item ? $this->moveMediasFiles($item->getMedia()->toArray()) : 0;
+        } finally {
+            $this->unlockItem($itemId);
+        }
+    }
+
+    /**
+     * Move the files of the media of an item, or let a background job do it.
+     *
+     * Many files are moved in background, so the save is quick.
+     */
+    protected function moveItemFiles(Item $item): void
+    {
+        $medias = [];
+        foreach ($item->getMedia() as $media) {
+            if ($this->getNewStorageId($media) !== null) {
+                $medias[] = $media;
+            }
+        }
+        if (!$medias) {
+            return;
+        }
+
+        $threshold = (int) $this->getServiceLocator()->get('Omeka\Settings')
+            ->get('archiverepertory_background_threshold', self::BACKGROUND_THRESHOLD);
+        if ($threshold && count($medias) >= $threshold) {
+            $this->warnMoveInBackground($this->dispatchMoveJob($item), count($medias));
+            return;
+        }
+
+        if (!$this->lockItem($item->getId(), 0)) {
+            $this->warnItemLocked($item);
+            return;
+        }
+        try {
+            $this->moveMediasFiles($medias);
+        } finally {
+            $this->unlockItem($item->getId());
+        }
+    }
+
+    /**
+     * Move the files of media. The item should be locked.
+     *
+     * @param Media[] $medias
+     * @return int The number of media whose files were moved.
+     */
+    protected function moveMediasFiles(array $medias): int
+    {
+        $moved = 0;
+        foreach ($medias as $media) {
+            $moved += (int) $this->afterSaveMedia($media);
+        }
+        return $moved;
+    }
+
+    /**
+     * Lock the files of an item, so only one process moves them.
+     *
+     * Files and database are updated media by media, so two processes moving
+     * the same files would break them. The lock of the database is released
+     * when the process ends, even on a crash.
+     */
+    protected function lockItem(int $itemId, int $timeout): bool
+    {
+        return (bool) $this->getServiceLocator()->get('Omeka\Connection')
+            ->fetchOne('SELECT GET_LOCK(?, ?)', [self::LOCK_PREFIX . $itemId, $timeout]);
+    }
+
+    protected function unlockItem(int $itemId): void
+    {
+        $this->getServiceLocator()->get('Omeka\Connection')
+            ->fetchOne('SELECT RELEASE_LOCK(?)', [self::LOCK_PREFIX . $itemId]);
+    }
+
+    protected function warnItemLocked(Item $item): void
+    {
+        $services = $this->getServiceLocator();
+        $message = new PsrMessage(
+            'The files of item #{item_id} are being moved by another process, so they are not moved now.', // @translate
+            ['item_id' => $item->getId()]
+        );
+        $services->get('ControllerPluginManager')->get('messenger')->addWarning($message);
+        $services->get('Omeka\Logger')->warn($message);
+    }
+
+    /**
+     * Get the storage id of a media when its files should be moved.
+     */
+    protected function getNewStorageId(Media $media): ?string
+    {
+        $services = $this->getServiceLocator();
+        $ingesters = $services->get('Config')['archiverepertory']['ingesters'];
+        if (!isset($ingesters[$media->getIngester()])) {
+            return null;
+        }
+        $newStorageId = $services->get('ArchiveRepertory\FileManager')->getStorageId($media);
+        return $media->getStorageId() == $newStorageId ? null : $newStorageId;
+    }
+
+    protected function dispatchMoveJob(Item $item): int
+    {
+        return (int) $this->getServiceLocator()->get('Omeka\Job\Dispatcher')
+            ->dispatch(MoveItemFiles::class, ['item_id' => $item->getId()])
+            ->getId();
+    }
+
+    protected function warnMoveInBackground(int $jobId, int $count): void
+    {
+        $services = $this->getServiceLocator();
+        $message = new PsrMessage(
+            'The files of {count} media are moved in background (job #{job_id}).', // @translate
+            ['count' => $count, 'job_id' => $jobId]
+        );
+        $services->get('ControllerPluginManager')->get('messenger')->addWarning($message);
+        $services->get('Omeka\Logger')->notice($message);
     }
 
     /**
@@ -192,41 +322,41 @@ class Module extends AbstractModule
             return;
         }
         $media = $event->getParam('response')->getContent();
-        $this->afterSaveMedia($media);
+        if ($this->getNewStorageId($media) === null) {
+            return;
+        }
+        $item = $media->getItem();
+        if (!$this->lockItem($item->getId(), 0)) {
+            $this->warnItemLocked($item);
+            return;
+        }
+        try {
+            $this->moveMediasFiles([$media]);
+        } finally {
+            $this->unlockItem($item->getId());
+        }
     }
 
     /**
      * Set medias at the right place.
      *
-     * @param Media $media
+     * @return bool True when the files were moved.
      */
-    protected function afterSaveMedia(Media $media): void
+    protected function afterSaveMedia(Media $media): bool
     {
         /**
          * @var \ArchiveRepertory\File\FileManager $fileManager
          * @var \ArchiveRepertory\File\FileWriter $fileWriter
-         * @var \Omeka\Mvc\Controller\Plugin\Messenger $messenger
          */
         $services = $this->getServiceLocator();
-        $config = $services->get('Config');
         $fileManager = $services->get('ArchiveRepertory\FileManager');
         $fileWriter = $services->get('ArchiveRepertory\FileWriter');
 
-        $ingesters = $config['archiverepertory']['ingesters'];
-        $ingester = $media->getIngester();
-        if (!isset($ingesters[$ingester])) {
-            return;
-        }
-
-        // Check if the file should be moved (so change its storage id).
-        $currentStorageId = $media->getStorageId();
-        $newStorageId = $fileManager->getStorageId($media);
-        if ($currentStorageId == $newStorageId) {
-            return;
-        }
-
-        if (!$this->hasTimeToMoveFiles()) {
-            return;
+        // The storage id is computed just before the move, because it depends
+        // on the files moved before (suffix for duplicate names).
+        $newStorageId = $this->getNewStorageId($media);
+        if ($newStorageId === null) {
+            return false;
         }
 
         // The original file may be absent from the local storage for a
@@ -236,7 +366,7 @@ class Module extends AbstractModule
         $filepath = $fileManager->concatWithSeparator($path, $media->getFilename());
         if (!$fileWriter->fileExists($filepath)) {
             if ($this->recoverMovedMedia($media)) {
-                return;
+                return true;
             }
             $message = new PsrMessage(
                 'The original file is not in the local storage, so it is not moved: {filepath}.', // @translate
@@ -244,7 +374,7 @@ class Module extends AbstractModule
             );
             $services->get('ControllerPluginManager')->get('messenger')->addWarning($message);
             $services->get('Omeka\Logger')->warn($message);
-            return;
+            return false;
         }
 
         $extension = $media->getExtension();
@@ -258,44 +388,11 @@ class Module extends AbstractModule
             );
             $services->get('ControllerPluginManager')->get('messenger')->addError($message);
             $services->get('Omeka\Logger')->err($message);
-            return;
+            return false;
         }
 
         $this->updateStorageId($media, $newStorageId);
-    }
-
-    /**
-     * Check if there is time to move the files of a media before the end of
-     * the request.
-     *
-     * A request stopped between the move of the files and the update of the
-     * database would break the media, so the files are moved only while some
-     * time remains, and the next save moves the other ones. Without limit of
-     * php, a web request may be stopped by the server (php-fpm, proxy, host).
-     */
-    protected function hasTimeToMoveFiles(): bool
-    {
-        $timeLimit = (int) ini_get('max_execution_time');
-        if (!$timeLimit) {
-            if (PHP_SAPI === 'cli') {
-                return true;
-            }
-            $timeLimit = self::TIME_LIMIT_WITHOUT_PHP_LIMIT;
-        }
-        $start = (float) ($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true));
-        if (microtime(true) < $start + max($timeLimit - self::TIME_MARGIN, 5)) {
-            return true;
-        }
-        if (!$this->isMoveStopped) {
-            $this->isMoveStopped = true;
-            $message = new PsrMessage(
-                'Not enough time to move all the files: the other ones will be moved on next save.' // @translate
-            );
-            $services = $this->getServiceLocator();
-            $services->get('ControllerPluginManager')->get('messenger')->addWarning($message);
-            $services->get('Omeka\Logger')->warn($message);
-        }
-        return false;
+        return true;
     }
 
     /**

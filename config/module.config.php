@@ -67,6 +67,7 @@ return [
 
             // Other options.
             'archiverepertory_keep_parenthesis' => false,
+            'archiverepertory_background_threshold' => 50,
         ],
     ],
 ];

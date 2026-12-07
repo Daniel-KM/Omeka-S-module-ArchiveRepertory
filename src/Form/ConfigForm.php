@@ -90,6 +90,18 @@ class ConfigForm extends Form
                     'label' => 'Keep parenthesis when sanitizing filename', // @translate
                     'info' => 'This option is not recommended, because it is less secure and not url-compliant.', // @translate
                 ],
+            ])
+            ->add([
+                'name' => 'archiverepertory_background_threshold',
+                'type' => Element\Number::class,
+                'options' => [
+                    'label' => 'Number of media to move from which files are moved in background', // @translate
+                    'info' => 'The save of an item is quicker when many files are moved by a background job. Set 0 to move them during the save, until the time limit.', // @translate
+                ],
+                'attributes' => [
+                    'id' => 'archiverepertory_background_threshold',
+                    'min' => 0,
+                ],
             ]);
 
         $inputFilter = $this->getInputFilter();
@@ -124,6 +136,10 @@ class ConfigForm extends Form
             ])
             ->add([
                 'name' => 'archiverepertory_keep_parenthesis',
+                'required' => false,
+            ])
+            ->add([
+                'name' => 'archiverepertory_background_threshold',
                 'required' => false,
             ]);
     }
