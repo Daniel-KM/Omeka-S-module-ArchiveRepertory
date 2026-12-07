@@ -113,26 +113,9 @@ class FileManager
         $storageId = $media->getStorageId();
         $currentFilename = $media->getFilename();
 
-        $item = $media->getItem();
-        $itemFolderName = $this->getResourceFolderName($item);
-        $itemSet = $item->getItemSets()->first();
-        $itemSetFolderName = $itemSet ? $this->getResourceFolderName($itemSet) : '';
-        $folderName = ($itemSetFolderName ? $itemSetFolderName . '/' : '')
-            . ($itemFolderName ? $itemFolderName . '/' : '');
-
-        $mediaConvert = $this->settings->get('archiverepertory_media_convert');
-        if ($mediaConvert == 'hash') {
-            $storageName = $this->hashStorageName($media);
+        [$folderName, $storageName] = $this->getExpectedStorageName($media);
+        if ($this->settings->get('archiverepertory_media_convert') === 'hash') {
             $storageId = $storageName;
-        } else {
-            $extension = $media->getExtension();
-            $storageName = \ArchiveRepertory\Helpers::pathinfo($media->getSource(), PATHINFO_BASENAME);
-            $storageName = $this->sanitizeName($storageName);
-            $storageName = \ArchiveRepertory\Helpers::pathinfo($storageName, PATHINFO_FILENAME);
-            $storageName = $this->convertFilenameTo($storageName, $mediaConvert);
-            if ($extension) {
-                $storageName = $storageName . '.' . $extension;
-            }
         }
 
         // Process the check of the storage name to get the storage id.
@@ -181,6 +164,66 @@ class FileManager
         }
 
         return $newStorageId;
+    }
+
+    /**
+     * Get the storage ids of the originals stored under the expected name of a
+     * media, with or without the suffix added to make it unique.
+     *
+     * They are the candidates of a move interrupted before the update of the
+     * database. The caller checks that they belong to the media.
+     *
+     * @return string[]
+     */
+    public function getExpectedStorageIdsOnDisk(Media $media): array
+    {
+        [$folderName, $storageName] = $this->getExpectedStorageName($media);
+        $base = pathinfo($storageName, PATHINFO_FILENAME);
+        $extension = (string) $media->getExtension();
+        $fileExtension = $extension === '' ? '' : '.' . $extension;
+        $folder = $this->concatWithSeparator($this->getFullArchivePath('original'), rtrim($folderName, '/'));
+        $pattern = $this->escapeGlob($folder . DIRECTORY_SEPARATOR . $base)
+            . '{,.[0-9]*}' . $this->escapeGlob($fileExtension);
+        $regex = '~^' . preg_quote($base, '~') . '(?:\.\d+)?' . preg_quote($fileExtension, '~') . '$~';
+        $storageIds = [];
+        foreach ($this->fileWriter->glob($pattern, GLOB_BRACE) ?: [] as $filepath) {
+            $filename = basename($filepath);
+            if (preg_match($regex, $filename)) {
+                $storageIds[] = $folderName . substr($filename, 0, strlen($filename) - strlen($fileExtension));
+            }
+        }
+        return $storageIds;
+    }
+
+    /**
+     * Get the folder and the name of the file of a media, before the check of
+     * the duplicates.
+     *
+     * @return array The folder, empty or with a trailing "/", and the name.
+     */
+    protected function getExpectedStorageName(Media $media): array
+    {
+        $item = $media->getItem();
+        $itemFolderName = $this->getResourceFolderName($item);
+        $itemSet = $item->getItemSets()->first();
+        $itemSetFolderName = $itemSet ? $this->getResourceFolderName($itemSet) : '';
+        $folderName = ($itemSetFolderName ? $itemSetFolderName . '/' : '')
+            . ($itemFolderName ? $itemFolderName . '/' : '');
+
+        $mediaConvert = $this->settings->get('archiverepertory_media_convert');
+        if ($mediaConvert == 'hash') {
+            return [$folderName, $this->hashStorageName($media)];
+        }
+
+        $extension = $media->getExtension();
+        $storageName = \ArchiveRepertory\Helpers::pathinfo($media->getSource(), PATHINFO_BASENAME);
+        $storageName = $this->sanitizeName($storageName);
+        $storageName = \ArchiveRepertory\Helpers::pathinfo($storageName, PATHINFO_FILENAME);
+        $storageName = $this->convertFilenameTo($storageName, $mediaConvert);
+        if ($extension) {
+            $storageName = $storageName . '.' . $extension;
+        }
+        return [$folderName, $storageName];
     }
 
     /**
@@ -434,9 +477,7 @@ class FileManager
 
         // Check the name.
         $checkName = $name;
-        // The name should already be sanitized, but escape all glob patterns
-        // anyway, starting with "\".
-        $existingFilepaths = $this->fileWriter->glob(str_replace(['\\', '[', ']', '{', '}', '?', '*'], ['\\\\', '\[', '\]', '\{', '\}', '\?', '\*'], $folder . DIRECTORY_SEPARATOR . $checkName) . '{.*,.,\,,}', GLOB_BRACE);
+        $existingFilepaths = $this->fileWriter->glob($this->escapeGlob($folder . DIRECTORY_SEPARATOR . $checkName) . '{.*,.,\,,}', GLOB_BRACE);
 
         // Check if the filename exists.
         if (empty($existingFilepaths)) {
@@ -453,7 +494,7 @@ class FileManager
         // Check folder for file with any extension or without any extension.
         else {
             $i = 0;
-            while ($this->fileWriter->glob(str_replace(['\\', '[', ']', '{', '}', '?', '*'], ['\\\\', '\[', '\]', '\{', '\}', '\?', '\*'], $folder . DIRECTORY_SEPARATOR . $checkName) . '{.*,.,\,,}', GLOB_BRACE)) {
+            while ($this->fileWriter->glob($this->escapeGlob($folder . DIRECTORY_SEPARATOR . $checkName) . '{.*,.,\,,}', GLOB_BRACE)) {
                 $checkName = $name . '.' . ++$i;
             }
         }
@@ -462,6 +503,16 @@ class FileManager
             . $checkName
             . ($extension ? '.' . $extension : '');
         return $result;
+    }
+
+    /**
+     * Escape all glob patterns, starting with "\\".
+     *
+     * The names should already be sanitized, but they are escaped anyway.
+     */
+    protected function escapeGlob(string $string): string
+    {
+        return str_replace(['\\', '[', ']', '{', '}', '?', '*'], ['\\\\', '\[', '\]', '\{', '\}', '\?', '\*'], $string);
     }
 
     /**

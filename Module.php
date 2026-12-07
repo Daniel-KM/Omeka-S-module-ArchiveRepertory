@@ -193,7 +193,6 @@ class Module extends AbstractModule
          * @var \Omeka\Mvc\Controller\Plugin\Messenger $messenger
          */
         $services = $this->getServiceLocator();
-        $entityManager = $services->get('Omeka\EntityManager');
         $config = $services->get('Config');
         $fileManager = $services->get('ArchiveRepertory\FileManager');
         $fileWriter = $services->get('ArchiveRepertory\FileWriter');
@@ -211,15 +210,15 @@ class Module extends AbstractModule
             return;
         }
 
-        $extension = $media->getExtension();
-        $newFilename = $extension ? $newStorageId . '.' . $extension : $newStorageId;
-
         // The original file may be absent from the local storage for a
         // legitimate reason (remote store, media without a local original,
         // storage still in progress): warn and log, but do not move it.
         $path = $fileManager->getFullArchivePath('original');
         $filepath = $fileManager->concatWithSeparator($path, $media->getFilename());
         if (!$fileWriter->fileExists($filepath)) {
+            if ($this->recoverMovedMedia($media)) {
+                return;
+            }
             $message = new PsrMessage(
                 'The original file is not in the local storage, so it is not moved: {filepath}.', // @translate
                 ['filepath' => $filepath]
@@ -229,12 +228,12 @@ class Module extends AbstractModule
             return;
         }
 
-        $result = $fileManager->moveFilesInArchiveFolders(
-            $media->getFilename(),
-            $newFilename
-        );
+        $extension = $media->getExtension();
+        $newFilename = $extension ? $newStorageId . '.' . $extension : $newStorageId;
 
-        if (!$result) {
+        // The files are moved all or none, so the database is updated only
+        // when all of them are moved.
+        if (!$fileManager->moveFilesInArchiveFolders($media->getFilename(), $newFilename)) {
             $message = new PsrMessage(
                 'Cannot move files inside archive directory.' // @translate
             );
@@ -243,16 +242,77 @@ class Module extends AbstractModule
             return;
         }
 
-        // Update the database immediately, like the files. A flush by media
-        // would compute the changes of all the loaded entities each time, so
-        // too long for an item with many media.
+        $this->updateStorageId($media, $newStorageId);
+    }
+
+    /**
+     * Complete the move of a media interrupted before the update of database.
+     *
+     * The original is searched under the expected name of the media, and it is
+     * used only when no other media uses it and its hash is the media one.
+     */
+    protected function recoverMovedMedia(Media $media): bool
+    {
+        $sha256 = $media->getSha256();
+        if (!$sha256) {
+            return false;
+        }
+
+        $services = $this->getServiceLocator();
+        /** @var \ArchiveRepertory\File\FileManager $fileManager */
+        $fileManager = $services->get('ArchiveRepertory\FileManager');
+        $connection = $services->get('Omeka\Connection');
+
+        $storageIds = $fileManager->getExpectedStorageIdsOnDisk($media);
+        if (!$storageIds) {
+            return false;
+        }
+
+        $usedStorageIds = $connection->executeQuery(
+            'SELECT `storage_id` FROM `media` WHERE `storage_id` IN (:storage_ids) AND `id` != :id',
+            ['storage_ids' => $storageIds, 'id' => $media->getId()],
+            ['storage_ids' => \Doctrine\DBAL\Connection::PARAM_STR_ARRAY]
+        )->fetchFirstColumn();
+
+        $extension = $media->getExtension();
+        $path = $fileManager->getFullArchivePath('original');
+        foreach (array_diff($storageIds, $usedStorageIds) as $storageId) {
+            $filename = $extension ? $storageId . '.' . $extension : $storageId;
+            if (hash_file('sha256', $fileManager->concatWithSeparator($path, $filename)) !== $sha256) {
+                continue;
+            }
+            // Move the derivatives that may have been left behind.
+            if (!$fileManager->moveFilesInArchiveFolders($media->getFilename(), $filename)) {
+                return false;
+            }
+            $message = new PsrMessage(
+                'The file of media #{media_id} was moved to "{filename}" by an interrupted process: the database was updated.', // @translate
+                ['media_id' => $media->getId(), 'filename' => $filename]
+            );
+            $services->get('Omeka\Logger')->warn($message);
+            $this->updateStorageId($media, $storageId);
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Update the storage id in the database immediately, like the files.
+     *
+     * A flush by media would compute the changes of all the loaded entities
+     * each time, so too long for an item with many media.
+     */
+    protected function updateStorageId(Media $media, string $storageId): void
+    {
+        $entityManager = $this->getServiceLocator()->get('Omeka\EntityManager');
         $entityManager->getConnection()->executeStatement(
             'UPDATE `media` SET `storage_id` = ? WHERE `id` = ?',
-            [$newStorageId, $media->getId()]
+            [$storageId, $media->getId()]
         );
-        $media->setStorageId($newStorageId);
+        $media->setStorageId($storageId);
         $entityManager->getUnitOfWork()
-            ->setOriginalEntityProperty(spl_object_id($media), 'storageId', $newStorageId);
+            ->setOriginalEntityProperty(spl_object_id($media), 'storageId', $storageId);
     }
 
     /**
